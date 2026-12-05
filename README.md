@@ -10,6 +10,8 @@ Python source is owned by the catkin package that installs it; there is no share
   reusable C++ latest-snapshot evaluator, and the ProbTF/TF bridge nodes
 - `ros/core/probtf_rviz`: RViz-native displays for a single probabilistic pose
   and a complete probabilistic transform tree
+- [`ros/utils/relative_pose_visualizer`](ros/utils/relative_pose_visualizer/README.md)
+  displays one relative ProbTF's orientation and Cartesian translation marginals
 - `ros/examples/relative_coords_from_paired_imu`: raw `/imu` to continuous Gaussian/Bingham ProbTF
   ([usage and ported equations](ros/examples/relative_coords_from_paired_imu/README.md)), plus legacy symbolic URDF
   materialization

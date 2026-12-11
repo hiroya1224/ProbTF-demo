@@ -4,6 +4,7 @@
 #include <Eigen/Geometry>
 
 #include <geometry_msgs/TransformStamped.h>
+#include <probtf_core/bingham_moments.hpp>
 #include <probtf_core/gaussian_latent_store.hpp>
 #include <probtf_msgs/ApproximationInfo.h>
 #include <probtf_msgs/ProbabilisticTransformArray.h>
@@ -19,9 +20,6 @@
 #include <vector>
 
 namespace probtf_core {
-
-using Matrix9d = Eigen::Matrix<double, 9, 9>;
-using Vector9d = Eigen::Matrix<double, 9, 1>;
 
 struct PointMoments {
   Eigen::Vector3d mean = Eigen::Vector3d::Zero();

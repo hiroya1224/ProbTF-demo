@@ -3,6 +3,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from probtf.bingham import (
+    bingham_fourth_moment, rotation_first_moment, rotation_vector_second_moment,
+)
 from probtf.distributions import (BinghamOrientation, ConditionalGaussianTranslation,
     TransformComponent, TransformDistribution, TransformDistributionStamped)
 from probtf.geometry import (axis_angle_to_quat, quat_left_matrix, quat_right_matrix, quat_to_rotmat,
@@ -10,6 +13,7 @@ from probtf.geometry import (axis_angle_to_quat, quat_left_matrix, quat_right_ma
 
 from probtf.graph import DependencyUnresolvedError, ProbTfGraph
 from probtf.kernels.closure import close_forward_path
+from probtf.probability.moments import quaternion_rotation_moments
 from probtf.provenance import ComponentProvenance, TransformProvenance
 
 
@@ -92,3 +96,20 @@ def test_closure_preserves_mixture_branches_and_resolved_path_lineage():
         close((pitch, dependent), 'world', 'optical')
     with pytest.raises(ValueError, match='requires a forward path'):
         close((pitch, mount), 'optical', 'world')
+
+
+def test_native_joint_rotation_moments_match_the_fourth_moment_reference():
+    reference = axis_angle_to_quat([1., -2., 3.], .8)
+    action = quat_left_matrix(reference)
+    parameter = action @ np.diag([0., -300., -700., -200.]) @ action.T
+    orientation = BinghamOrientation.from_parameter_matrix(parameter, reference)
+
+    steps = 50
+    second, mean, covariance = quaternion_rotation_moments(orientation, steps)
+    fourth = bingham_fourth_moment(orientation.backend_parameter_matrix(), steps)
+    expected_second = np.einsum("abjj->ab", fourth)
+    expected_mean = rotation_first_moment(expected_second).ravel(order="F")
+    expected_covariance = rotation_vector_second_moment(fourth) - np.outer(expected_mean, expected_mean)
+    np.testing.assert_allclose(second, expected_second, atol=1e-13)
+    np.testing.assert_allclose(mean, expected_mean, atol=1e-13)
+    np.testing.assert_allclose(covariance, expected_covariance, atol=1e-13)

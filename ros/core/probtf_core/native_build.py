@@ -1,4 +1,4 @@
-"""Shared setuptools configuration for the ROS-free native sampler."""
+"""Shared setuptools configuration for the ROS-free Bingham kernels."""
 
 import os
 
@@ -9,7 +9,7 @@ def sampling_extension(core_directory):
     return Extension(
         "probtf._sampling",
         sources=[os.path.join(core_directory, "src", filename)
-                 for filename in ("bingham_sampler.cpp", "python_sampling.cpp")],
+                 for filename in ("bingham_sampler.cpp", "bingham_moments.cpp", "python_sampling.cpp")],
         include_dirs=[os.path.join(core_directory, "include"),
                       os.environ.get("EIGEN3_INCLUDE_DIR", "/usr/include/eigen3")],
         language="c++",

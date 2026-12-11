@@ -40,7 +40,7 @@ include_directories(
   ${EIGEN3_INCLUDE_DIRS}
 )
 
-add_library(probtf_bingham_sampler SHARED src/bingham_sampler.cpp)
+add_library(probtf_bingham_sampler SHARED src/bingham_sampler.cpp src/bingham_moments.cpp)
 target_link_libraries(probtf_bingham_sampler Eigen3::Eigen)
 
 # Use the interpreter selected by catkin, including its exact extension ABI.

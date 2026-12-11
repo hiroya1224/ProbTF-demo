@@ -1,6 +1,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <probtf_core/bingham_moments.hpp>
 #include <probtf_core/bingham_sampler.hpp>
 
 #include <exception>
@@ -21,9 +22,16 @@ struct Buffer {
         PyBUF_FORMAT | PyBUF_ND | PyBUF_C_CONTIGUOUS |
         (writable ? PyBUF_WRITABLE : 0)) == 0;
   }
-  bool isMatrix() const {
-    return view.ndim == 2 && view.itemsize == sizeof(double) &&
+  bool isDoubleArray(int dimensions) const {
+    return view.ndim == dimensions && view.itemsize == sizeof(double) &&
            view.format != nullptr && std::string(view.format) == "d";
+  }
+  bool isMatrix() const { return isDoubleArray(2); }
+  bool square(Py_ssize_t size) const {
+    return isMatrix() && view.shape[0] == size && view.shape[1] == size;
+  }
+  bool vector(Py_ssize_t size) const {
+    return isDoubleArray(1) && view.shape[0] == size;
   }
 };
 
@@ -83,17 +91,85 @@ PyObject* sampleBingham(PyObject*, PyObject* args) {
   return nullptr;
 }
 
+PyObject* rotationMoments(PyObject*, PyObject* args) {
+  const char* kind_name;
+  PyObject* parameter_object;
+  PyObject* reference_object;
+  PyObject* quaternion_second_object;
+  PyObject* rotation_mean_object;
+  PyObject* rotation_covariance_object;
+  int integration_steps;
+  if (!PyArg_ParseTuple(args, "sOOiOOO:rotation_moments", &kind_name, &parameter_object,
+                        &reference_object, &integration_steps, &quaternion_second_object,
+                        &rotation_mean_object, &rotation_covariance_object)) {
+    return nullptr;
+  }
+  Buffer parameter;
+  Buffer reference;
+  Buffer quaternion_second;
+  Buffer rotation_mean;
+  Buffer rotation_covariance;
+  if (!parameter.get(parameter_object, false) || !reference.get(reference_object, false) ||
+      !quaternion_second.get(quaternion_second_object, true) ||
+      !rotation_mean.get(rotation_mean_object, true) ||
+      !rotation_covariance.get(rotation_covariance_object, true)) {
+    return nullptr;
+  }
+  if (!parameter.square(4) || !reference.vector(4) || !quaternion_second.square(4) ||
+      !rotation_mean.vector(9) || !rotation_covariance.square(9)) {
+    PyErr_SetString(PyExc_ValueError,
+                    "Rotation moments require float64 arrays of shapes (4,4), (4,), (4,4), (9,), (9,9).");
+    return nullptr;
+  }
+  using RowMatrix4 = Eigen::Matrix<double, 4, 4, Eigen::RowMajor>;
+  using RowMatrix9 = Eigen::Matrix<double, 9, 9, Eigen::RowMajor>;
+  try {
+    const std::string kind(kind_name);
+    probtf_core::BinghamRotationMoments moments;
+    if (kind == "dirac") {
+      const auto* q = static_cast<const double*>(reference.view.buf);
+      moments = probtf_core::diracRotationMoments(Eigen::Quaterniond(q[0], q[1], q[2], q[3]));
+    } else if (kind == "uniform") {
+      moments = probtf_core::uniformRotationMoments();
+    } else if (kind == "finite_bingham") {
+      const Eigen::Map<const RowMatrix4> matrix(static_cast<const double*>(parameter.view.buf));
+      std::string error;
+      if (!probtf_core::finiteBinghamRotationMoments(
+              matrix, integration_steps, probtf_core::BinghamSecondMoment::FourthMomentContraction,
+              &moments, &error)) {
+        PyErr_SetString(PyExc_FloatingPointError, error.c_str());
+        return nullptr;
+      }
+    } else {
+      PyErr_SetString(PyExc_ValueError, "Unknown Bingham orientation kind.");
+      return nullptr;
+    }
+    Eigen::Map<RowMatrix4> second(static_cast<double*>(quaternion_second.view.buf));
+    Eigen::Map<probtf_core::Vector9d> mean(static_cast<double*>(rotation_mean.view.buf));
+    Eigen::Map<RowMatrix9> covariance(static_cast<double*>(rotation_covariance.view.buf));
+    second = moments.quaternion_second;
+    mean = moments.mean_vector;
+    covariance = moments.covariance();
+    Py_RETURN_NONE;
+  } catch (const std::exception& error) {
+    PyErr_SetString(PyExc_RuntimeError, error.what());
+    return nullptr;
+  }
+}
+
 PyMethodDef methods[] = {
     {"sample_bingham", sampleBingham, METH_VARARGS,
      "Draw exp(x' A x) on S^(q-1) using the shared C++ BACG implementation.\n"
      "Arguments: float64 parameter (q,q), writable float64 output (n,q), uint64 seed.\n"
      "Returns (optimal_b, proposal_count)."},
+    {"rotation_moments", rotationMoments, METH_VARARGS,
+     "Evaluate joint quaternion and column-major rotation moments using the shared C++ kernel."},
     {nullptr, nullptr, 0, nullptr},
 };
 
 PyModuleDef module = {
     PyModuleDef_HEAD_INIT, "_sampling",
-    "ROS-independent C++ BACG sampler (Kent et al., arXiv:1310.8110).",
+    "ROS-independent C++ Bingham sampling and rotation moments.",
     -1, methods, nullptr, nullptr, nullptr, nullptr};
 
 }  // namespace

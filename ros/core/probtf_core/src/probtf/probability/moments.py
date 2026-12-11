@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from probtf.bingham import (
-    _rotation_mean,
+    _integration_steps,
     bingham_fourth_moment,
     bingham_second_moment,
     rotation_first_moment,
@@ -93,15 +93,19 @@ def quaternion_rotation_moments(orientation, integration_steps):
     Contract the normalized fourth moment for the lower moments so the joint
     moments share the same finite quadrature. Rotation entries are column-major.
     """
-    if orientation.kind is OrientationKind.DIRAC:
-        quaternion = orientation.mode_wxyz
-        return np.outer(quaternion, quaternion), rotation_vector_from_quaternion(quaternion), np.zeros((9, 9))
-    if orientation.kind is OrientationKind.UNIFORM:
-        return np.eye(4) / 4, np.zeros(9), np.eye(9) / 3
-    fourth = bingham_fourth_moment(orientation.backend_parameter_matrix(), integration_steps)
-    second = np.einsum("abjj->ab", fourth)
-    mean = _rotation_mean(second).ravel(order="F")
-    covariance = rotation_vector_second_moment(fourth) - np.outer(mean, mean)
+    from probtf import _sampling
+
+    if not isinstance(orientation, BinghamOrientation):
+        raise TypeError("orientation must be BinghamOrientation.")
+    parameter = np.ascontiguousarray(orientation.shape_matrix)
+    if orientation.kind is OrientationKind.FINITE_BINGHAM:
+        parameter = np.ascontiguousarray(orientation.backend_parameter_matrix())
+    second = np.empty((4, 4))
+    mean = np.empty(9)
+    covariance = np.empty((9, 9))
+    _sampling.rotation_moments(orientation.kind.value, parameter,
+                               orientation.reference_quaternion_wxyz,
+                               _integration_steps(integration_steps), second, mean, covariance)
     return second, mean, covariance
 
 

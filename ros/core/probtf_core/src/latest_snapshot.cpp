@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <complex>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -228,292 +227,28 @@ Eigen::Matrix<double, 3, 9> rotationAction(const Eigen::Vector3d& point) {
   return output;
 }
 
-std::array<Matrix4d, 9> makeRotationForms() {
-  std::array<Matrix4d, 9> forms;
-  for (Matrix4d& form : forms) {
-    form.setZero();
-  }
-
-  forms[0].diagonal() << 1.0, 1.0, -1.0, -1.0;
-  forms[1](0, 3) = forms[1](3, 0) = -1.0;
-  forms[1](1, 2) = forms[1](2, 1) = 1.0;
-  forms[2](0, 2) = forms[2](2, 0) = 1.0;
-  forms[2](1, 3) = forms[2](3, 1) = 1.0;
-
-  forms[3](0, 3) = forms[3](3, 0) = 1.0;
-  forms[3](1, 2) = forms[3](2, 1) = 1.0;
-  forms[4].diagonal() << 1.0, -1.0, 1.0, -1.0;
-  forms[5](0, 1) = forms[5](1, 0) = -1.0;
-  forms[5](2, 3) = forms[5](3, 2) = 1.0;
-
-  forms[6](0, 2) = forms[6](2, 0) = -1.0;
-  forms[6](1, 3) = forms[6](3, 1) = 1.0;
-  forms[7](0, 1) = forms[7](1, 0) = 1.0;
-  forms[7](2, 3) = forms[7](3, 2) = 1.0;
-  forms[8].diagonal() << 1.0, -1.0, -1.0, 1.0;
-  return forms;
-}
-
-const std::array<Matrix4d, 9>& rotationForms() {
-  static const std::array<Matrix4d, 9> forms = makeRotationForms();
-  return forms;
-}
-
-std::size_t fourthIndex(int a, int b, int c, int d) {
-  return static_cast<std::size_t>(((a * 4 + b) * 4 + c) * 4 + d);
-}
-
-struct NormalizerDerivatives {
-  double constant = 0.0;
-  Eigen::Vector4d first = Eigen::Vector4d::Zero();
-  Matrix4d second = Matrix4d::Zero();
-};
-
-bool binghamNormalizerDerivatives(const Eigen::Vector4d& input_eigenvalues,
-                                  int steps,
-                                  NormalizerDerivatives* output,
-                                  std::string* error) {
-  if (steps < 1) {
-    setError(error, "Bingham integration steps must be positive.");
-    return false;
-  }
-
-  Eigen::Vector4d eigenvalues =
-      input_eigenvalues.array() - input_eigenvalues.maxCoeff();
-  constexpr double kPi = 3.141592653589793238462643383279502884;
-  constexpr double kWd = 0.5;
-  constexpr double kRatio = 2.5;
-  constexpr double kMinimumSteps = 15.0;
-  const double c = kMinimumSteps * kPi /
-                   (kRatio * kRatio * (1.0 + kRatio) * kWd);
-  const double d = 0.5 * c;
-  const double h =
-      std::sqrt(2.0 * kPi * d * (1.0 + kRatio) / (kWd * steps));
-  const double p1 = std::sqrt(steps * h / kWd);
-  const double p2 = std::sqrt(kWd * steps * h / 4.0);
-
-  std::complex<double> constant_sum(0.0, 0.0);
-  std::array<std::complex<double>, 4> first_sum;
-  std::array<std::array<std::complex<double>, 4>, 4> second_sum;
-  for (auto& value : first_sum) {
-    value = std::complex<double>(0.0, 0.0);
-  }
-  for (auto& row : second_sum) {
-    for (auto& value : row) {
-      value = std::complex<double>(0.0, 0.0);
-    }
-  }
-
-  const std::complex<double> imaginary(0.0, 1.0);
-  for (int n = -steps - 1; n <= steps; ++n) {
-    const double t = static_cast<double>(n) * h;
-    const double weight = 0.5 * std::erfc(std::abs(t) / p1 - p2);
-    std::array<std::complex<double>, 4> inverse;
-    std::complex<double> function(1.0, 0.0);
-    for (int index = 0; index < 4; ++index) {
-      const std::complex<double> denominator(
-          -eigenvalues(index) + c, t);
-      inverse[index] = 1.0 / denominator;
-      function /= std::sqrt(denominator);
-    }
-    const std::complex<double> common =
-        weight * function * std::exp(imaginary * t);
-    constant_sum += common;
-    for (int row = 0; row < 4; ++row) {
-      first_sum[row] += 0.5 * inverse[row] * common;
-      for (int column = row; column < 4; ++column) {
-        const double coefficient = 0.25 + (row == column ? 0.5 : 0.0);
-        second_sum[row][column] +=
-            coefficient * inverse[row] * inverse[column] * common;
-      }
-    }
-  }
-
-  const double factor = kPi * std::exp(c) * h;
-  output->constant = factor * constant_sum.real();
-  for (int row = 0; row < 4; ++row) {
-    output->first(row) = factor * first_sum[row].real();
-    for (int column = row; column < 4; ++column) {
-      output->second(row, column) =
-          factor * second_sum[row][column].real();
-      output->second(column, row) = output->second(row, column);
-    }
-  }
-
-  if (!std::isfinite(output->constant) || output->constant <= 0.0 ||
-      !output->first.allFinite() || !output->second.allFinite()) {
-    setError(error, "Bingham normalizer evaluation produced invalid values.");
-    return false;
-  }
-  return true;
-}
-
-struct RotationMoments {
-  Eigen::Matrix3d mean_rotation = Eigen::Matrix3d::Zero();
-  Vector9d mean_vector = Vector9d::Zero();
-  Matrix9d second_vector = Matrix9d::Zero();
-};
-
 bool rotationMoments(const probtf_msgs::BinghamOrientation& orientation,
                      int integration_steps,
-                     RotationMoments* output,
+                     BinghamRotationMoments* output,
                      std::string* error) {
   Eigen::Quaterniond reference;
   if (!validatedOrientation(orientation, &reference, error)) {
     return false;
   }
-  if (orientation.kind == probtf_msgs::BinghamOrientation::DIRAC) {
-    const Eigen::Quaterniond& q = reference;
-    output->mean_rotation = q.toRotationMatrix();
-    output->mean_vector = rotationVector(output->mean_rotation);
-    output->second_vector =
-        output->mean_vector * output->mean_vector.transpose();
-    return true;
-  }
-
-  Matrix4d quaternion_second = Matrix4d::Zero();
-  std::array<double, 256> quaternion_fourth;
-  quaternion_fourth.fill(0.0);
-
-  if (orientation.kind == probtf_msgs::BinghamOrientation::UNIFORM) {
-    quaternion_second = 0.25 * Matrix4d::Identity();
-    for (int i = 0; i < 4; ++i) {
-      for (int j = 0; j < 4; ++j) {
-        for (int k = 0; k < 4; ++k) {
-          for (int ell = 0; ell < 4; ++ell) {
-            const double value =
-                ((i == j && k == ell) ? 1.0 : 0.0) +
-                ((i == k && j == ell) ? 1.0 : 0.0) +
-                ((i == ell && j == k) ? 1.0 : 0.0);
-            quaternion_fourth[fourthIndex(i, j, k, ell)] = value / 24.0;
-          }
-        }
-      }
-    }
-  } else if (orientation.kind ==
-             probtf_msgs::BinghamOrientation::FINITE_BINGHAM) {
-    const Matrix4d shape = unpackSymmetric4(orientation.shape_upper_wxyz);
-    const Matrix4d parameter = shape / orientation.inverse_concentration;
-    Eigen::SelfAdjointEigenSolver<Matrix4d> solver(parameter);
-    if (solver.info() != Eigen::Success) {
-      setError(error, "Finite Bingham eigendecomposition failed.");
+  switch (orientation.kind) {
+    case probtf_msgs::BinghamOrientation::DIRAC:
+      *output = diracRotationMoments(reference);
+      return true;
+    case probtf_msgs::BinghamOrientation::UNIFORM:
+      *output = uniformRotationMoments();
+      return true;
+    case probtf_msgs::BinghamOrientation::FINITE_BINGHAM:
+      return finiteBinghamRotationMoments(
+          unpackSymmetric4(orientation.shape_upper_wxyz) / orientation.inverse_concentration,
+          integration_steps, BinghamSecondMoment::NormalizerDerivative, output, error);
+    default:
       return false;
-    }
-
-    NormalizerDerivatives derivatives;
-    if (!binghamNormalizerDerivatives(solver.eigenvalues(), integration_steps,
-                                      &derivatives, error)) {
-      return false;
-    }
-    Eigen::Vector4d diagonal_second =
-        derivatives.first / derivatives.constant;
-    const double second_total = diagonal_second.sum();
-    if (!std::isfinite(second_total) || second_total <= 0.0) {
-      setError(error, "Finite Bingham second-moment normalization failed.");
-      return false;
-    }
-    diagonal_second /= second_total;
-    quaternion_second = solver.eigenvectors() * diagonal_second.asDiagonal() *
-                        solver.eigenvectors().transpose();
-
-    struct FourthTerm {
-      int i;
-      int j;
-      int k;
-      int ell;
-      double value;
-    };
-    std::vector<FourthTerm> terms;
-    for (int index = 0; index < 4; ++index) {
-      terms.push_back({index, index, index, index,
-                       derivatives.second(index, index) /
-                           derivatives.constant});
-    }
-    for (int row = 0; row < 4; ++row) {
-      for (int column = row + 1; column < 4; ++column) {
-        const double value = derivatives.second(row, column) /
-                             derivatives.constant;
-        terms.push_back({row, row, column, column, value});
-        terms.push_back({row, column, row, column, value});
-        terms.push_back({row, column, column, row, value});
-        terms.push_back({column, row, row, column, value});
-        terms.push_back({column, row, column, row, value});
-        terms.push_back({column, column, row, row, value});
-      }
-    }
-
-    const Matrix4d& basis = solver.eigenvectors();
-    for (int a = 0; a < 4; ++a) {
-      for (int b = 0; b < 4; ++b) {
-        for (int c = 0; c < 4; ++c) {
-          for (int d = 0; d < 4; ++d) {
-            double value = 0.0;
-            for (const FourthTerm& term : terms) {
-              value += basis(a, term.i) * basis(b, term.j) *
-                       basis(c, term.k) * basis(d, term.ell) * term.value;
-            }
-            quaternion_fourth[fourthIndex(a, b, c, d)] = value;
-          }
-        }
-      }
-    }
-    double unit_norm = 0.0;
-    for (int i = 0; i < 4; ++i) {
-      for (int k = 0; k < 4; ++k) {
-        unit_norm += quaternion_fourth[fourthIndex(i, i, k, k)];
-      }
-    }
-    if (!std::isfinite(unit_norm) || unit_norm <= 0.0) {
-      setError(error, "Finite Bingham fourth-moment normalization failed.");
-      return false;
-    }
-    for (double& value : quaternion_fourth) {
-      value /= unit_norm;
-    }
-  } else {
-    setError(error, "Unknown Bingham orientation kind.");
-    return false;
   }
-
-  const auto& forms = rotationForms();
-  for (int row = 0; row < 3; ++row) {
-    for (int column = 0; column < 3; ++column) {
-      output->mean_rotation(row, column) =
-          forms[static_cast<std::size_t>(row * 3 + column)]
-              .cwiseProduct(quaternion_second)
-              .sum();
-    }
-  }
-  output->mean_vector = rotationVector(output->mean_rotation);
-
-  for (int vector_row = 0; vector_row < 9; ++vector_row) {
-    const int row_a = vector_row % 3;
-    const int column_a = vector_row / 3;
-    const Matrix4d& form_a =
-        forms[static_cast<std::size_t>(row_a * 3 + column_a)];
-    for (int vector_column = 0; vector_column < 9; ++vector_column) {
-      const int row_b = vector_column % 3;
-      const int column_b = vector_column / 3;
-      const Matrix4d& form_b =
-          forms[static_cast<std::size_t>(row_b * 3 + column_b)];
-      double value = 0.0;
-      for (int i = 0; i < 4; ++i) {
-        for (int j = 0; j < 4; ++j) {
-          for (int k = 0; k < 4; ++k) {
-            for (int ell = 0; ell < 4; ++ell) {
-              value += form_a(i, j) * form_b(k, ell) *
-                       quaternion_fourth[fourthIndex(i, j, k, ell)];
-            }
-          }
-        }
-      }
-      output->second_vector(vector_row, vector_column) = value;
-    }
-  }
-  output->second_vector =
-      0.5 * (output->second_vector + output->second_vector.transpose());
-  return output->mean_rotation.allFinite() &&
-         output->second_vector.allFinite();
 }
 
 bool normalizedComponents(
@@ -597,7 +332,7 @@ bool applyComponent(
     int integration_steps,
     PointMoments* output,
     std::string* error) {
-  RotationMoments rotation;
+  BinghamRotationMoments rotation;
   if (!rotationMoments(component.orientation, integration_steps, &rotation,
                        error)) {
     return false;
@@ -626,9 +361,7 @@ bool applyComponent(
   const Eigen::Vector3d offset =
       mean_at_reference - coupling * rotationVector(reference.toRotationMatrix());
   output->mean = offset + linear * rotation.mean_vector;
-  const Matrix9d centered =
-      rotation.second_vector -
-      rotation.mean_vector * rotation.mean_vector.transpose();
+  const Matrix9d centered = rotation.covariance();
   output->covariance = linear * centered * linear.transpose() + residual;
 
   Eigen::Matrix3d rotated_covariance = Eigen::Matrix3d::Zero();

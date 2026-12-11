@@ -365,15 +365,18 @@ _COLUMN_MAJOR_MATRIX_INDICES = (
 )
 
 
+_ROTATION_FORMS_FLAT = np.asarray(_ROTATION_ENTRY_FORMS).reshape(9, 16)
+_VEC_ROTATION_FORMS_FLAT = _ROTATION_FORMS_FLAT.reshape(3, 3, 16).transpose(1, 0, 2).reshape(9, 16)
+
+
+def _rotation_mean(quaternion_second):
+    return (_ROTATION_FORMS_FLAT @ quaternion_second.ravel()).reshape(3, 3)
+
+
 def rotation_first_moment(second_moment):
     """Convert ``E[q q.T]`` to the first rotation-matrix moment ``E[R]``."""
 
-    quaternion_moment = _validated_second_moment(second_moment)
-    mean_rotation = np.empty((3, 3), dtype=float)
-    for flat_index, form in enumerate(_ROTATION_ENTRY_FORMS):
-        row, column = divmod(flat_index, 3)
-        mean_rotation[row, column] = float(np.sum(form * quaternion_moment))
-    return mean_rotation
+    return _rotation_mean(_validated_second_moment(second_moment))
 
 
 def rotation_kronecker_moment(fourth_moment):
@@ -408,14 +411,8 @@ def rotation_vector_second_moment(fourth_moment):
         raise ValueError("fourth_moment must have shape (4, 4, 4, 4).")
     if not np.all(np.isfinite(quaternion_moment)):
         raise ValueError("fourth_moment must contain only finite values.")
-    output = np.empty((9, 9), dtype=float)
-    for row_index, (row_a, column_a) in enumerate(_COLUMN_MAJOR_MATRIX_INDICES):
-        form_a = _ROTATION_ENTRY_FORMS[row_a * 3 + column_a]
-        for column_index, (row_b, column_b) in enumerate(_COLUMN_MAJOR_MATRIX_INDICES):
-            form_b = _ROTATION_ENTRY_FORMS[row_b * 3 + column_b]
-            output[row_index, column_index] = float(
-                np.einsum("ab,cd,abcd->", form_a, form_b, quaternion_moment)
-            )
+    forms = _VEC_ROTATION_FORMS_FLAT
+    output = forms @ quaternion_moment.reshape(16, 16) @ forms.T
     return 0.5 * (output + output.T)
 
 

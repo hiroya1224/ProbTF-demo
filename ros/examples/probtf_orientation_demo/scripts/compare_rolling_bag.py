@@ -28,13 +28,14 @@ def repository_root():
     if os.environ.get('PROBTF_DEMO_ROOT'):
         candidates.insert(0, Path(os.environ['PROBTF_DEMO_ROOT']))
     for root in candidates:
-        if (root / 'ros/core/probtf_core/src/probtf_estimators').is_dir():
+        if (root / 'ros/estimators/probtf_estimators/src/probtf_estimators').is_dir():
             return root
     raise RuntimeError('Run this script in a ProbTF-demo checkout.')
 
 
 ROOT = repository_root()
-sys.path.insert(0, str(ROOT / 'ros/core/probtf_core/src'))
+sys.path[:0] = [str(ROOT / path) for path in (
+    'ros/core/probtf_core/src', 'ros/estimators/probtf_estimators/src')]
 
 from probtf.bingham import (
     bingham_mode, bingham_second_moment, canonical_bingham_parameter,

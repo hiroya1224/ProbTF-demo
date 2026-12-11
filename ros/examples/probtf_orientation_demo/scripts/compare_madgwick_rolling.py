@@ -20,7 +20,7 @@ from scipy.spatial.transform import Rotation
 
 def repository_root():
     for candidate in [Path.cwd(), *Path(__file__).resolve().parents]:
-        if (candidate / 'ros/core/probtf_core/src/probtf_estimators').is_dir():
+        if (candidate / 'ros/estimators/probtf_estimators/src/probtf_estimators').is_dir():
             return candidate
     raise RuntimeError('Run this analysis in a ProbTF-demo checkout.')
 

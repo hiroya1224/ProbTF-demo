@@ -44,7 +44,7 @@ def dirac_shape_from_mode(quat_wxyz):
     quaternion = immutable_unit_quaternion(quat_wxyz, "quat_wxyz")
     seed = np.outer(quaternion, quaternion) - 0.25 * np.eye(4, dtype=float)
     shape, magnitude = normalize_bingham_shape(seed)
-    if not np.isclose(magnitude, 0.5, rtol=0.0, atol=SHAPE_TOLERANCE):
+    if not abs(magnitude - 0.5) <= SHAPE_TOLERANCE:
         raise AssertionError("Unexpected Dirac shape magnitude.")
     return shape
 
@@ -79,7 +79,7 @@ class BinghamOrientation:
         if not isinstance(self.kind, OrientationKind):
             raise TypeError("kind must be an OrientationKind.")
         shape = immutable_symmetric_matrix(self.shape_matrix, 4, "shape_matrix")
-        if not np.isclose(np.trace(shape), 0.0, rtol=0.0, atol=SHAPE_TOLERANCE):
+        if not abs(float(np.trace(shape))) <= SHAPE_TOLERANCE:
             raise DistributionValidationError("shape_matrix must have zero trace.")
         reference = immutable_unit_quaternion(
             self.reference_quaternion_wxyz,
@@ -93,7 +93,7 @@ class BinghamOrientation:
                     "A finite Bingham orientation requires positive finite inverse concentration."
                 )
             magnitude = bingham_shape_magnitude(shape)
-            if not np.isclose(magnitude, 1.0, rtol=0.0, atol=SHAPE_TOLERANCE):
+            if not abs(magnitude - 1.0) <= SHAPE_TOLERANCE:
                 raise DistributionValidationError(
                     "shape_matrix must use JMAA normalization (lambda_1 + lambda_2 == 1)."
                 )
@@ -101,7 +101,7 @@ class BinghamOrientation:
             if inverse != 0.0:
                 raise DistributionValidationError("A Dirac orientation requires zero inverse concentration.")
             expected = dirac_shape_from_mode(reference)
-            if not np.allclose(shape, expected, rtol=0.0, atol=SHAPE_TOLERANCE):
+            if not (np.abs(shape - expected) <= SHAPE_TOLERANCE).all():
                 raise DistributionValidationError(
                     "A Dirac shape must be the normalized trace-zero shape of its mode."
                 )
@@ -110,7 +110,7 @@ class BinghamOrientation:
                 raise DistributionValidationError(
                     "A uniform orientation requires infinite inverse concentration."
                 )
-            if not np.allclose(shape, np.zeros((4, 4)), rtol=0.0, atol=SHAPE_TOLERANCE):
+            if not (np.abs(shape) <= SHAPE_TOLERANCE).all():
                 raise DistributionValidationError("A uniform orientation requires a zero shape.")
 
         object.__setattr__(self, "inverse_concentration", inverse)

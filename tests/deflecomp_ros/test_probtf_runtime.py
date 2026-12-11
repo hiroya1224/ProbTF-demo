@@ -134,7 +134,6 @@ def test_deflecomp_frames_launch_scopes_imported_tf_to_v2_topics():
     assert bridge_args["probtf_batch_topic"] == "$(arg probtf_batch_topic)"
     assert bridge_args["probtf_static_topic"] == "$(arg probtf_static_topic)"
     assert bridge_args["tf_import_max_rate_hz"] == "$(arg probtf_tf_import_rate_hz)"
-    assert bridge_args["use_cpp_bridge"] == "true"
     assert bridge_args["publish_individual_dynamic"] == "false"
 
     deflecomp_include = next(
@@ -160,8 +159,10 @@ def test_deflecomp_frames_launch_scopes_imported_tf_to_v2_topics():
     assert parameters["lookup_rate_hz"] == "$(arg probtf_marker_rate_hz)"
 
     rviz = root.find("node[@pkg='rviz']")
-    gui = root.find("./group[@ns='ref']/node[@pkg='joint_state_publisher_gui']")
-    headless = root.find("./group[@ns='ref']/node[@pkg='joint_state_publisher']")
+    publishers = root.find("./group[@ns='ref']/group[@if='$(arg start_reference_publisher)']")
+    assert publishers is not None
+    gui = publishers.find("node[@pkg='joint_state_publisher_gui']")
+    headless = publishers.find("node[@pkg='joint_state_publisher']")
     assert rviz is not None and rviz.attrib["if"] == "$(arg viewer)"
     assert gui is not None and gui.attrib["if"] == "$(arg viewer)"
     assert headless is not None and headless.attrib["unless"] == "$(arg viewer)"
@@ -208,4 +209,3 @@ def test_cpp_bridge_batches_complete_latest_state_and_keeps_static_publishers():
     assert "batch.transforms.reserve(dynamic_records_.size())" in bridge_node
     assert '"/tf_static", 100' in bridge_node
     assert 'type="probtf_bridge_node"' in bridge_launch
-    assert 'use_cpp_bridge" default="true"' in bridge_launch

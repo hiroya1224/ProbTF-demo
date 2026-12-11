@@ -103,7 +103,6 @@
     <include file="$(find probtf_core)/launch/probtf_bridge.launch">
       <arg name="import_tf" value="true" />
       <arg name="export_tf" value="false" />
-      <arg name="use_cpp_bridge" value="true" />
       <arg name="tf_export_policy" value="exact_only" />
       <arg name="probtf_topic" value="$(arg probtf_topic)" />
       <arg name="probtf_batch_topic" value="$(arg probtf_batch_topic)" />

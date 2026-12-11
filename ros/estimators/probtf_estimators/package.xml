@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>probtf_estimators</name>
+  <version>0.1.0</version>
+  <description>Evidence fusion and pose estimators used by ProbTF examples.</description>
+  <maintainer email="leus@todo.todo">leus</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <exec_depend>probtf_core</exec_depend>
+  <exec_depend>probtf_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+</package>

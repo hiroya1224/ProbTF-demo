@@ -76,12 +76,6 @@ target_link_libraries(
   ${catkin_LIBRARIES}
 )
 
-catkin_install_python(
-  PROGRAMS
-    nodes/probtf_bridge_node.py
-  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
-)
-
 install(
   DIRECTORY launch docs lectures
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}

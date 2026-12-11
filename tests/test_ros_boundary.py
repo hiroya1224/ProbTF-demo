@@ -56,7 +56,7 @@ LEGACY_MESSAGE_FILES = {
 def _ros_free_package_roots(repository_root):
     return (
         repository_root / "ros" / "core" / "probtf_core" / "src" / "probtf",
-        repository_root / "ros" / "core" / "probtf_core" / "src" / "probtf_estimators",
+        repository_root / "ros" / "estimators" / "probtf_estimators" / "src" / "probtf_estimators",
         repository_root / "ros" / "examples" / "deflecomp" / "deflecomp_core" / "src" / "deflecomp_core",
         repository_root
         / "ros"
@@ -186,9 +186,8 @@ class RosBoundaryTest(unittest.TestCase):
         self.assertIn('package_dir={"": "src"}', setup_text)
         self.assertNotIn("../", setup_text)
         self.assertTrue((root / "ros" / "core" / "probtf_core" / "src" / "probtf").is_dir())
-        self.assertTrue(
-            (root / "ros" / "core" / "probtf_core" / "src" / "probtf_estimators").is_dir()
-        )
+        self.assertFalse((root / "ros/core/probtf_core/src/probtf_estimators").exists())
+        self.assertTrue((root / "ros/estimators/probtf_estimators/src/probtf_estimators").is_dir())
 
     def test_root_aggregate_contains_only_first_party_package_roots(self):
         root = Path(__file__).resolve().parents[1]
@@ -233,7 +232,9 @@ class RosBoundaryTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         core_root = root / "ros" / "core" / "probtf_core"
         cmake = (core_root / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("nodes/probtf_bridge_node.py", cmake)
+        self.assertIn("nodes/probtf_bridge_node.cpp", cmake)
+        self.assertNotIn("nodes/probtf_bridge_node.py", cmake)
+        self.assertFalse((core_root / "nodes/probtf_bridge_node.py").exists())
         for producer in (
             "imu_kinematics_node.py",
             "imu_relative_pose_node.py",

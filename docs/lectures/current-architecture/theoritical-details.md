@@ -41,11 +41,11 @@ ProbTF-demo/
       probtf_core/
         src/
           probtf/                  # ROS-free foundation
-          probtf_estimators/       # generic orientation/evidence estimators
           probtf_ros/              # ROS adapters/listener/bridge
         include/ + src/latest_snapshot.cpp  # reusable C++ evaluator
-        nodes/probtf_bridge_node.cpp         # default latest-only bridge
-        nodes/probtf_bridge_node.py          # compatibility bridge
+        nodes/probtf_bridge_node.cpp         # latest-only bridge
+    estimators/
+      probtf_estimators/src/probtf_estimators/ # evidence and estimation for examples
     examples/
       relative_coords_from_paired_imu/
         src/relative_coords_from_paired_imu/ # ROS-free paired-IMU algorithms
@@ -325,10 +325,8 @@ provenance を同じ record に含む。
 
 ### 5.3 Generic TF bridge
 
-既定の[`probtf_bridge_node.cpp`](../../../ros/core/probtf_core/nodes/probtf_bridge_node.cpp) は、
-TF callbackと変換・publish workerを分離したC++実装である。Python版
-[`probtf_bridge_node.py`](../../../ros/core/probtf_core/nodes/probtf_bridge_node.py) は
-`use_cpp_bridge:=false` で選べる互換経路として残す。
+C++ブリッジはTFの受信と、変換・配信を別スレッドで行う。
+[`probtf_bridge_node.cpp`](../../../ros/core/probtf_core/nodes/probtf_bridge_node.cpp)
 
 - TF import: deterministic TF を Dirac orientation、zero residual covariance、`C=0` の exact
   one-component v2 recordへ変換する。

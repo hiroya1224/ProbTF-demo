@@ -6,8 +6,10 @@ Python source is owned by the catkin package that installs it; there is no share
 ## Package layout
 
 - `ros/core/probtf_msgs`: message-only package for the native v2 wire contract
-- `ros/core/probtf_core`: owns `probtf`, `probtf_estimators`, `probtf_ros`, the
-  reusable C++ latest-snapshot evaluator, and the ProbTF/TF bridge nodes
+- `ros/core/probtf_core`: owns `probtf`, `probtf_ros`, the reusable C++
+  latest-snapshot evaluator, and the C++ ProbTF/TF bridge
+- `ros/estimators/probtf_estimators`: installs evidence fusion and estimation
+  helpers used by the examples
 - `ros/core/probtf_rviz`: RViz-native displays for a single probabilistic pose
   and a complete probabilistic transform tree
 - [`ros/utils/relative_pose_visualizer`](ros/utils/relative_pose_visualizer/README.md)
@@ -32,6 +34,9 @@ The root `setup.py` only aggregates these first-party package roots for non-catk
 
 For ROS use, place the repository in a catkin workspace and build the packages directly.
 A separate root `pip install` is not required.
+When upgrading an existing catkin_tools workspace from an earlier layout, run
+`catkin clean probtf_core` before rebuilding to remove stale Python bridge and
+estimator artifacts from the devel space.
 
 Bingham orientation samples use one ROS-independent C++ BACG implementation;
 Python exposes a compiled wrapper and RViz links the same library. See
@@ -39,7 +44,7 @@ Python exposes a compiled wrapper and RViz links the same library. See
 
 ```bash
 cd /path/to/catkin_ws
-catkin build probtf_msgs probtf_core probtf_rviz relative_coords_from_paired_imu probtf_orientation_demo \
+catkin build probtf_msgs probtf_core probtf_rviz probtf_estimators relative_coords_from_paired_imu probtf_orientation_demo \
   symaware_grasp probtf_switch_press_demo deflecomp_core deflecomp_sim deflecomp_ros grape_param_estim
 source devel/setup.bash
 ```
@@ -89,10 +94,9 @@ Both listeners provide:
 Temporal selection is explicit through `TemporalPolicy` (`EXACT`, `LATEST`, `NEAREST_WITHIN_TOLERANCE`, or `LATEST_COMMON`).
 Forward/inverse traversal uses the same latent physical edge rather than constructing an independent inverse distribution.
 
-The default `probtf_bridge_node` is C++.
+The C++ `probtf_bridge_node` handles TF import and export.
 It connects native topics to `/tf` and `/tf_static`, keeps one pending sample per physical edge, and publishes a complete `/probtf_batch` snapshot without queuing intermediate states.
 The legacy per-edge `/probtf` stream remains available through `publish_individual_dynamic:=true` (the generic default); deflecomp disables it because its C++ consumer reads the batch directly.
-The Python bridge remains a launch-selectable compatibility implementation with `use_cpp_bridge:=false`.
 
 The C++ point-moment evaluator supports Dirac, uniform, and finite Bingham orientations, conditional Gaussian translation, mixtures, and forward path composition.
 It retains the Python evaluator's explicit rejection of stochastic inverse moments and unresolved repeated latent dependencies.

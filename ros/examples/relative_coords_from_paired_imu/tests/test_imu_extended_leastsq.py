@@ -193,7 +193,9 @@ def test_numerical_package_import_does_not_import_ros_or_source_repository():
 
 def test_framework_import_does_not_require_or_load_the_paired_imu_example():
     repository = Path(__file__).resolve().parents[4]
-    environment = dict(os.environ, PYTHONPATH=str(repository / "ros/core/probtf_core/src"))
+    source_paths = (repository / "ros/core/probtf_core/src",
+                    repository / "ros/estimators/probtf_estimators/src")
+    environment = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, source_paths)))
     code = (
         "import sys, importlib.util; import probtf, probtf_estimators; "
         "import probtf_estimators.ros_conversions as conversions; "

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from probtf.bingham import (
+    _rotation_mean,
     bingham_fourth_moment,
     bingham_second_moment,
     rotation_first_moment,
@@ -84,6 +85,24 @@ def rotation_vector_moments(orientation, integration_steps=120):
     mean_vector = mean_rotation.reshape(9, order="F")
     second_vector = rotation_vector_second_moment(quaternion_fourth)
     return RotationVectorMoments(mean_rotation, mean_vector, second_vector)
+
+
+def quaternion_rotation_moments(orientation, integration_steps):
+    """Return E[qqᵀ], E[vec(R)], and Cov(vec(R)) from one fourth-moment law.
+
+    Contract the normalized fourth moment for the lower moments so the joint
+    moments share the same finite quadrature. Rotation entries are column-major.
+    """
+    if orientation.kind is OrientationKind.DIRAC:
+        quaternion = orientation.mode_wxyz
+        return np.outer(quaternion, quaternion), rotation_vector_from_quaternion(quaternion), np.zeros((9, 9))
+    if orientation.kind is OrientationKind.UNIFORM:
+        return np.eye(4) / 4, np.zeros(9), np.eye(9) / 3
+    fourth = bingham_fourth_moment(orientation.backend_parameter_matrix(), integration_steps)
+    second = np.einsum("abjj->ab", fourth)
+    mean = _rotation_mean(second).ravel(order="F")
+    covariance = rotation_vector_second_moment(fourth) - np.outer(mean, mean)
+    return second, mean, covariance
 
 
 def expected_rotated_covariance(rotation_moments, covariance):

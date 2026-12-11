@@ -32,11 +32,8 @@ from probtf_ros.bridge import (
     ProbTfBroadcaster,
     ProbTfListener,
     RosProbTfListener,
-    child_frame_matches_prefixes,
-    parse_frame_prefixes,
 )
 from probtf_ros.tf_bridge import (
-    ProbTfTfBridge,
     TfExportPolicy,
     deterministic_tf_to_record,
     record_to_deterministic_tf,
@@ -531,18 +528,7 @@ def test_ros_listener_owns_subscribers_validates_channels_and_bounds_history():
     assert static_subscriber.unregister_count == 1
 
 
-def test_tf_import_child_prefix_filter_normalizes_names_and_matches_subtrees():
-    prefixes = parse_frame_prefixes(" /ref,cmd/, ,equil ")
-
-    assert prefixes == ("ref", "cmd", "equil")
-    assert child_frame_matches_prefixes("/ref", prefixes)
-    assert child_frame_matches_prefixes("ref/tool0", prefixes)
-    assert child_frame_matches_prefixes("/cmd/link3", prefixes)
-    assert not child_frame_matches_prefixes("reference/link3", prefixes)
-    assert child_frame_matches_prefixes("anything", ())
-
-
-def test_tf_import_export_is_exact_dirac_and_bridge_prevents_loops():
+def test_tf_import_export_is_exact_dirac():
     tf_message = TransformStampedMessage()
     tf_message.header.frame_id = "/world"
     tf_message.header.stamp = Stamp(3.0)
@@ -564,34 +550,6 @@ def test_tf_import_export_is_exact_dirac_and_bridge_prevents_loops():
     assert not exported.approximation.lossy
     assert exported.message.header.frame_id == "world"
     assert exported.message.child_frame_id == "camera"
-
-    listener = ProbTfListener(ProbTfGraph())
-    bridge = ProbTfTfBridge(listener, own_authority="bridge")
-    bridge_export = bridge.export_transform(
-        record,
-        message_type=TransformStampedMessage,
-        time_factory=Stamp,
-    )
-    assert bridge.import_transform(bridge_export.message, "rosbag_replay", True) is None
-    assert bridge.import_transform(tf_message, "bridge", True) is None
-    tf_message.header.stamp = Stamp(4.0)
-    imported = bridge.import_transform(tf_message, "external", True)
-    assert imported is not None
-
-
-def test_tf_import_can_skip_duplicate_bridge_history_for_forward_only_use():
-    tf_message = TransformStampedMessage()
-    tf_message.header.frame_id = "world"
-    tf_message.header.stamp = Stamp(3.0)
-    tf_message.child_frame_id = "camera"
-
-    listener = ProbTfListener(ProbTfGraph())
-    bridge = ProbTfTfBridge(listener, store_imports=False)
-
-    imported = bridge.import_transform(tf_message, "external")
-
-    assert imported is not None
-    assert listener.frames == frozenset()
 
 
 def test_tf_export_requires_explicit_stochastic_projection_policy():

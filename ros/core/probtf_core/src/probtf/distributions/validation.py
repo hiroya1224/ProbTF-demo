@@ -25,7 +25,7 @@ def immutable_array(values, shape, name):
 
 def immutable_symmetric_matrix(values, size, name, positive_semidefinite=False):
     matrix = immutable_array(values, (size, size), name)
-    if not np.allclose(matrix, matrix.T, rtol=0.0, atol=MATRIX_TOLERANCE):
+    if not (np.abs(matrix - matrix.T) <= MATRIX_TOLERANCE).all():
         raise DistributionValidationError("{} must be symmetric.".format(name))
     output = 0.5 * (matrix + matrix.T)
     if positive_semidefinite and float(np.linalg.eigvalsh(output)[0]) < -PSD_TOLERANCE:
@@ -37,7 +37,7 @@ def immutable_symmetric_matrix(values, size, name, positive_semidefinite=False):
 def immutable_unit_quaternion(values, name="quaternion"):
     quaternion = immutable_array(values, (4,), name)
     norm = float(np.linalg.norm(quaternion))
-    if not np.isclose(norm, 1.0, rtol=0.0, atol=QUATERNION_TOLERANCE):
+    if not abs(norm - 1.0) <= QUATERNION_TOLERANCE:
         raise DistributionValidationError("{} must have unit norm.".format(name))
     output = quaternion / norm
     output.setflags(write=False)

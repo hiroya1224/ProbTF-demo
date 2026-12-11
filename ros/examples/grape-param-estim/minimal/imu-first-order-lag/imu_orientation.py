@@ -16,9 +16,10 @@ import numpy as np
 from imu_signal import local_polynomial_signal, corrected_lag_signal
 
 ROOT = Path(__file__).resolve().parents[5]
-CORE = ROOT / 'ros/core/probtf_core/src'
-if str(CORE) not in sys.path:
-    sys.path.insert(0, str(CORE))
+for package in ('ros/core/probtf_core/src', 'ros/estimators/probtf_estimators/src'):
+    source = str(ROOT / package)
+    if source not in sys.path:
+        sys.path.insert(0, source)
 ORIENTATION_SCRIPTS = ROOT / 'ros/examples/probtf_orientation_demo/scripts'
 spec = importlib.util.spec_from_file_location('imu_lag_existing_moment_inverse',
                                              ORIENTATION_SCRIPTS / 'bingham_moment_inverse.py')

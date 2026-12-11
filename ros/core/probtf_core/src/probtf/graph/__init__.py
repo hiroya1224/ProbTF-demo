@@ -2,6 +2,7 @@ from probtf.graph.buffer import EdgeTimeBuffer
 from probtf.graph.edge import EdgeDirection, EdgeView, PhysicalEdge
 from probtf.graph.path import PathExpression
 from probtf.graph.query import ProbTfGraph
+from probtf.graph.representatives import representative_poses
 from probtf.graph.status import (
     DependencyUnresolvedError,
     GraphErrorCode,
@@ -25,5 +26,6 @@ __all__ = [
     "TemporalResolutionError",
     "TopologyDiagnostic",
     "TopologyError",
+    "representative_poses",
 ]
 

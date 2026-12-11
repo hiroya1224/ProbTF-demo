@@ -2,7 +2,6 @@
 
 from probtf_ros.bridge import ProbTfBroadcaster, ProbTfListener, RosProbTfListener
 from probtf_ros.tf_bridge import (
-    ProbTfTfBridge,
     TfExportPolicy,
     deterministic_tf_to_record,
     record_to_deterministic_tf,
@@ -17,7 +16,6 @@ __all__ = [
     "ProbTfBroadcaster",
     "ProbTfListener",
     "RosProbTfListener",
-    "ProbTfTfBridge",
     "TfExportPolicy",
     "V2MessageTypes",
     "deterministic_tf_to_record",

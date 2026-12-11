@@ -60,4 +60,15 @@ bool representativeTransform(
     Eigen::Isometry3d* output,
     std::string* error = nullptr);
 
+enum class RepresentativePolicy {
+  StoredOrHighestWeightComponentMode,
+  HighestWeightComponentMode,
+};
+
+bool representativeTransform(
+    const probtf_msgs::ProbabilisticTransformStamped& record,
+    Eigen::Isometry3d* output,
+    RepresentativePolicy policy,
+    std::string* error = nullptr);
+
 }  // namespace probtf_core

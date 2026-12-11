@@ -529,6 +529,18 @@ TEST(RepresentativeTransform,
   expectMatrixNear(representative.linear(), expected_rotation, 1.0e-12);
   expectVectorNear(representative.translation(),
                    Eigen::Vector3d(0.5, 1.0, 3.0), 1.0e-12);
+
+  input.representative_kind =
+      probtf_msgs::ProbabilisticTransformStamped::REPRESENTATIVE_PRODUCER_SUPPLIED;
+  assignVector(Eigen::Vector3d::Zero(), &input.representative.translation);
+  assignQuaternion(Eigen::Quaterniond::Identity(), &input.representative.rotation);
+  ASSERT_TRUE(probtf_core::representativeTransform(
+      input, &representative,
+      probtf_core::RepresentativePolicy::HighestWeightComponentMode, &error))
+      << error;
+  expectMatrixNear(representative.linear(), expected_rotation, 1.0e-12);
+  expectVectorNear(representative.translation(),
+                   Eigen::Vector3d(0.5, 1.0, 3.0), 1.0e-12);
 }
 
 }  // namespace

@@ -1,7 +1,6 @@
 #include <probtf_core/latest_snapshot.hpp>
 
-#include <Eigen/Eigenvalues>
-#include <Eigen/Geometry>
+#include <probtf_core/sampling.hpp>
 
 #include <probtf_msgs/ProbabilisticTransformArray.h>
 #include <probtf_msgs/ProbabilisticTransformStamped.h>
@@ -73,82 +72,12 @@ std::vector<std::string> stringListParam(ros::NodeHandle& node,
   return output;
 }
 
-Eigen::Matrix<double, 3, 9> couplingMatrix(
-    const boost::array<double, 27>& packed) {
-  Eigen::Matrix<double, 3, 9> output;
-  for (int row = 0; row < 3; ++row) {
-    for (int column = 0; column < 9; ++column) {
-      output(row, column) = packed[static_cast<std::size_t>(row * 9 + column)];
-    }
-  }
-  return output;
-}
-
-Eigen::Matrix4d unpackShape(const boost::array<double, 10>& packed) {
-  Eigen::Matrix4d output = Eigen::Matrix4d::Zero();
-  std::size_t index = 0;
-  for (int row = 0; row < 4; ++row) {
-    for (int column = row; column < 4; ++column) {
-      output(row, column) = packed[index++];
-      output(column, row) = output(row, column);
-    }
-  }
-  return output;
-}
-
-Eigen::Matrix<double, 9, 1> rotationVector(
-    const Eigen::Matrix3d& rotation) {
-  Eigen::Matrix<double, 9, 1> output;
-  for (int column = 0; column < 3; ++column) {
-    for (int row = 0; row < 3; ++row) {
-      output(row + 3 * column) = rotation(row, column);
-    }
-  }
-  return output;
-}
-
-bool componentMode(
-    const probtf_msgs::ProbabilisticTransformComponent& component,
-    Eigen::Quaterniond* mode,
-    std::string* error) {
-  if (component.orientation.kind == probtf_msgs::BinghamOrientation::DIRAC ||
-      component.orientation.kind == probtf_msgs::BinghamOrientation::UNIFORM) {
-    *mode = Eigen::Quaterniond(component.orientation.reference_quaternion.w,
-                               component.orientation.reference_quaternion.x,
-                               component.orientation.reference_quaternion.y,
-                               component.orientation.reference_quaternion.z);
-  } else if (component.orientation.kind ==
-             probtf_msgs::BinghamOrientation::FINITE_BINGHAM) {
-    Eigen::SelfAdjointEigenSolver<Eigen::Matrix4d> solver(
-        unpackShape(component.orientation.shape_upper_wxyz));
-    if (solver.info() != Eigen::Success) {
-      *error = "Bingham mode eigendecomposition failed.";
-      return false;
-    }
-    Eigen::Vector4d vector = solver.eigenvectors().col(3);
-    Eigen::Index pivot = 0;
-    vector.cwiseAbs().maxCoeff(&pivot);
-    if (vector(pivot) < 0.0) {
-      vector = -vector;
-    }
-    *mode = Eigen::Quaterniond(vector(0), vector(1), vector(2), vector(3));
-  } else {
-    *error = "Unknown orientation kind.";
-    return false;
-  }
-  if (!mode->coeffs().allFinite() || mode->norm() <= 1.0e-12) {
-    *error = "Representative quaternion is invalid.";
-    return false;
-  }
-  mode->normalize();
-  return true;
-}
-
 class ProbTfBridgeNode {
  public:
   ProbTfBridgeNode() : private_node_("~") {
     private_node_.param("import_tf", import_tf_, true);
     private_node_.param("export_tf", export_tf_, true);
+    private_node_.param("tf_export_snapshot", export_snapshot_, false);
     private_node_.param("publish_individual_dynamic",
                         publish_individual_dynamic_, true);
     private_node_.param("tf_import_max_rate_hz", import_rate_hz_, 0.0);
@@ -197,9 +126,15 @@ class ProbTfBridgeNode {
     }
 
     if (export_tf_) {
-      probtf_subscriber_ = node_.subscribe(
-          dynamic_topic_, 100, &ProbTfBridgeNode::onProbTf, this,
-          ros::TransportHints().tcpNoDelay());
+      if (export_snapshot_) {
+        probtf_snapshot_subscriber_ = node_.subscribe(
+            batch_topic_, 1, &ProbTfBridgeNode::onProbTfSnapshot, this,
+            ros::TransportHints().tcpNoDelay());
+      } else {
+        probtf_subscriber_ = node_.subscribe(
+            dynamic_topic_, 100, &ProbTfBridgeNode::onProbTf, this,
+            ros::TransportHints().tcpNoDelay());
+      }
       probtf_static_subscriber_ = node_.subscribe(
           static_topic_, 1, &ProbTfBridgeNode::onProbTfStatic, this,
           ros::TransportHints().tcpNoDelay());
@@ -439,58 +374,40 @@ class ProbTfBridgeNode {
       return true;
     }
 
-    const probtf_msgs::ProbabilisticTransformComponent* selected = nullptr;
-    double selected_weight = -1.0;
-    for (const auto& component : record.components) {
-      if (std::isfinite(component.weight) && component.weight > selected_weight) {
-        selected = &component;
-        selected_weight = component.weight;
-      }
-    }
-    if (selected == nullptr || selected_weight <= 0.0) {
-      *error = "Distribution has no positive finite component weight.";
+    Eigen::Isometry3d representative;
+    if (!probtf_core::representativeTransform(
+            record, &representative,
+            probtf_core::RepresentativePolicy::HighestWeightComponentMode, error)) {
       return false;
     }
-    Eigen::Quaterniond mode;
-    if (!componentMode(*selected, &mode, error)) {
-      return false;
-    }
-    Eigen::Quaterniond reference(
-        selected->orientation.reference_quaternion.w,
-        selected->orientation.reference_quaternion.x,
-        selected->orientation.reference_quaternion.y,
-        selected->orientation.reference_quaternion.z);
-    if (!reference.coeffs().allFinite() || reference.norm() <= 1.0e-12) {
-      *error = "Component reference quaternion is invalid.";
-      return false;
-    }
-    reference.normalize();
-    const Eigen::Vector3d mean(
-        selected->translation.mean_at_reference.x,
-        selected->translation.mean_at_reference.y,
-        selected->translation.mean_at_reference.z);
-    const Eigen::Vector3d translation =
-        mean + couplingMatrix(selected->translation.rotation_coupling) *
-                   (rotationVector(mode.toRotationMatrix()) -
-                    rotationVector(reference.toRotationMatrix()));
-    output->transform.translation.x = translation.x();
-    output->transform.translation.y = translation.y();
-    output->transform.translation.z = translation.z();
-    output->transform.rotation.w = mode.w();
-    output->transform.rotation.x = mode.x();
-    output->transform.rotation.y = mode.y();
-    output->transform.rotation.z = mode.z();
+    const Eigen::Quaterniond rotation(representative.rotation());
+    output->transform.translation.x = representative.translation().x();
+    output->transform.translation.y = representative.translation().y();
+    output->transform.translation.z = representative.translation().z();
+    output->transform.rotation.w = rotation.w();
+    output->transform.rotation.x = rotation.x();
+    output->transform.rotation.y = rotation.y();
+    output->transform.rotation.z = rotation.z();
     return true;
+  }
+
+  bool projectRecord(
+      const probtf_msgs::ProbabilisticTransformStamped& record,
+      geometry_msgs::TransformStamped* transform) const {
+    std::string error;
+    if (representativeTransform(record, transform, &error)) {
+      return true;
+    }
+    ROS_WARN_STREAM_THROTTLE(
+        5.0, "Prob-TF edge '" << record.edge_id
+                               << "' was not exported to TF: " << error);
+    return false;
   }
 
   void exportRecord(
       const probtf_msgs::ProbabilisticTransformStamped& record) {
     geometry_msgs::TransformStamped transform;
-    std::string error;
-    if (!representativeTransform(record, &transform, &error)) {
-      ROS_WARN_STREAM_THROTTLE(
-          5.0, "Prob-TF edge '" << record.edge_id
-                                 << "' was not exported to TF: " << error);
+    if (!projectRecord(record, &transform)) {
       return;
     }
     if (record.is_static) {
@@ -509,14 +426,51 @@ class ProbTfBridgeNode {
     exportRecord(*event.getMessage());
   }
 
+  void onProbTfSnapshot(
+      const ros::MessageEvent<
+          probtf_msgs::ProbabilisticTransformArray const>& event) {
+    if (event.getPublisherName() == ros::this_node::getName()) {
+      return;
+    }
+    const auto& snapshot = *event.getMessage();
+    auto transforms = export_static_edges_;
+    for (const auto& record : snapshot.transforms) {
+      geometry_msgs::TransformStamped transform;
+      if (projectRecord(record, &transform)) {
+        transforms[transform.child_frame_id] = std::move(transform);
+      }
+    }
+    std::vector<geometry_msgs::TransformStamped> batch;
+    batch.reserve(transforms.size());
+    for (auto& edge : transforms) {
+      edge.second.header.stamp = snapshot.header.stamp;
+      batch.push_back(std::move(edge.second));
+    }
+    if (!batch.empty()) {
+      // This is one projection of the current Prob-TF snapshot, including
+      // its current static edges. Their estimates may be replaced or removed.
+      broadcaster_.sendTransform(batch);
+    }
+  }
+
   void onProbTfStatic(
       const ros::MessageEvent<probtf_msgs::ProbabilisticTransformArray const>&
           event) {
     if (event.getPublisherName() == ros::this_node::getName()) {
       return;
     }
-    for (const auto& record : event.getMessage()->transforms) {
-      exportRecord(record);
+    if (export_snapshot_) {
+      export_static_edges_.clear();
+      for (const auto& record : event.getMessage()->transforms) {
+        geometry_msgs::TransformStamped transform;
+        if (projectRecord(record, &transform)) {
+          export_static_edges_[transform.child_frame_id] = std::move(transform);
+        }
+      }
+    } else {
+      for (const auto& record : event.getMessage()->transforms) {
+        exportRecord(record);
+      }
     }
   }
 
@@ -524,6 +478,7 @@ class ProbTfBridgeNode {
   ros::NodeHandle private_node_;
   bool import_tf_ = true;
   bool export_tf_ = true;
+  bool export_snapshot_ = false;
   bool publish_individual_dynamic_ = true;
   double import_rate_hz_ = 0.0;
   std::string export_policy_;
@@ -538,9 +493,11 @@ class ProbTfBridgeNode {
   ros::Subscriber tf_subscriber_;
   ros::Subscriber tf_static_subscriber_;
   ros::Subscriber probtf_subscriber_;
+  ros::Subscriber probtf_snapshot_subscriber_;
   ros::Subscriber probtf_static_subscriber_;
   tf2_ros::TransformBroadcaster broadcaster_;
   tf2_ros::StaticTransformBroadcaster static_broadcaster_;
+  std::map<std::string, geometry_msgs::TransformStamped> export_static_edges_;
 
   std::mutex mutex_;
   std::condition_variable condition_;

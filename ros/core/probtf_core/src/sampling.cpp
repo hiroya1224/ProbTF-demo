@@ -498,6 +498,15 @@ bool representativeTransform(
     const probtf_msgs::ProbabilisticTransformStamped& record,
     Eigen::Isometry3d* output,
     std::string* error) {
+  return representativeTransform(
+      record, output, RepresentativePolicy::StoredOrHighestWeightComponentMode, error);
+}
+
+bool representativeTransform(
+    const probtf_msgs::ProbabilisticTransformStamped& record,
+    Eigen::Isometry3d* output,
+    RepresentativePolicy policy,
+    std::string* error) {
   if (output == nullptr) {
     setError(error, "Representative transform output must not be null.");
     return false;
@@ -507,8 +516,9 @@ bool representativeTransform(
     setError(error, "Unknown representative kind.");
     return false;
   }
-  if (record.representative_kind !=
-      probtf_msgs::ProbabilisticTransformStamped::REPRESENTATIVE_NONE) {
+  if (policy == RepresentativePolicy::StoredOrHighestWeightComponentMode &&
+      record.representative_kind !=
+          probtf_msgs::ProbabilisticTransformStamped::REPRESENTATIVE_NONE) {
     return storedRepresentative(record, output, error);
   }
 

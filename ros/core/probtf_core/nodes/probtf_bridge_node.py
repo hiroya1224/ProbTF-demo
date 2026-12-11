@@ -65,6 +65,8 @@ class ProbTfBridgeNode:
         self.tf_broadcaster = tf2_ros.TransformBroadcaster()
         self.tf_static_broadcaster = tf2_ros.StaticTransformBroadcaster()
 
+        if rospy.get_param("~tf_export_snapshot", False):
+            raise ValueError("Snapshot export requires the C++ Prob-TF bridge.")
         policy_name = str(rospy.get_param("~tf_export_policy", "exact_only"))
         try:
             self.tf_export_policy = TfExportPolicy(policy_name)

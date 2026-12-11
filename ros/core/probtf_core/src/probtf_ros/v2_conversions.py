@@ -1,6 +1,7 @@
 """Lossless v2 message conversion for the Prob-TF joint component model."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -13,7 +14,12 @@ from probtf.distributions import (
     TransformDistribution,
     TransformDistributionStamped,
 )
-from probtf.geometry import DeterministicTransform, pack_symmetric_upper, unpack_symmetric_upper
+from probtf.geometry import (
+    DeterministicTransform,
+    SYMMETRIC_3_UPPER_INDICES,
+    SYMMETRIC_4_UPPER_INDICES,
+    unpack_symmetric_upper,
+)
 from probtf.provenance import (
     ApproximationInfo,
     ApproximationKind,
@@ -65,6 +71,7 @@ class V2MessageTypes:
     provenance: object
 
     @classmethod
+    @lru_cache(maxsize=None)
     def defaults(cls):
         from probtf_msgs.msg import (
             ApproximationInfo as ApproximationInfoMsg,
@@ -180,7 +187,10 @@ def orientation_to_msg(orientation, message_type):
     message = message_type()
     message.kind = _ORIENTATION_TO_WIRE[orientation.kind]
     message.inverse_concentration = orientation.inverse_concentration
-    message.shape_upper_wxyz = pack_symmetric_upper(orientation.shape_matrix).tolist()
+    message.shape_upper_wxyz = [
+        float(orientation.shape_matrix[row, column])
+        for row, column in SYMMETRIC_4_UPPER_INDICES
+    ]
     _assign_quaternion_xyzw(
         message.reference_quaternion,
         orientation.reference_quaternion_wxyz,
@@ -206,9 +216,10 @@ def translation_to_msg(translation, message_type):
         raise TypeError("translation must be ConditionalGaussianTranslation.")
     message = message_type()
     _assign_vector3(message.mean_at_reference, translation.mean_at_reference)
-    message.residual_covariance_upper = pack_symmetric_upper(
-        translation.residual_covariance
-    ).tolist()
+    message.residual_covariance_upper = [
+        float(translation.residual_covariance[row, column])
+        for row, column in SYMMETRIC_3_UPPER_INDICES
+    ]
     message.rotation_coupling = translation.rotation_coupling.reshape(-1, order="C").tolist()
     return message
 

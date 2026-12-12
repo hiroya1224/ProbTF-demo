@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(probtf_core)
 
+# RViz calls the sampler during display updates. Optimize standalone builds
+# by default while honoring the build type selected by the caller.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND
+   NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 add_compile_options(-std=c++14 -Wall -Wextra -Wpedantic)
 
 find_package(

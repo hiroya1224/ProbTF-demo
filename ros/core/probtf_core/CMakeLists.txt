@@ -8,6 +8,14 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# The installed ROS Noetic tools use the system Python ABI. Select that
+# interpreter before catkin searches PATH for the extension's Python ABI.
+if(NOT DEFINED PYTHON_EXECUTABLE AND NOT DEFINED PYTHON_VERSION AND
+   "$ENV{ROS_DISTRO}" STREQUAL "noetic" AND
+   EXISTS "/usr/bin/python3")
+  set(PYTHON_EXECUTABLE "/usr/bin/python3" CACHE FILEPATH "Python interpreter")
+endif()
+
 add_compile_options(-std=c++14 -Wall -Wextra -Wpedantic)
 
 find_package(
